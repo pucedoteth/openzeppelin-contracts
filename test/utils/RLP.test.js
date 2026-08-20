@@ -240,6 +240,30 @@ describe('RLP', function () {
     });
   }
 
+  // Trailing bytes after a complete data item must be rejected, like `decodeList` already does for lists
+  describe('rejects trailing bytes', function () {
+    for (const { name, input } of [
+      { name: 'single byte', input: '0x0102' },
+      { name: 'empty string', input: '0x8000' },
+      { name: 'short string', input: '0x83646f6780' },
+      { name: 'long string', input: ethers.encodeRlp('0x' + 'ab'.repeat(56)) + '00' },
+      { name: 'list', input: ethers.encodeRlp(['0x17', '0x42']) + '00' },
+    ]) {
+      it(`${name}`, async function () {
+        for (const decode of [
+          this.mock.$decodeBool,
+          this.mock.$decodeUint256,
+          this.mock.$decodeBytes32,
+          this.mock.$decodeBytes,
+          this.mock.$decodeString,
+          this.mock.$decodeList,
+        ]) {
+          await expect(decode(input)).to.be.revertedWithCustomError(this.mock, 'RLPInvalidEncoding');
+        }
+      });
+    }
+  });
+
   // Failure cases for decodeList
   for (const { name, input } of [
     { name: 'empty input as list', input: '0x' },

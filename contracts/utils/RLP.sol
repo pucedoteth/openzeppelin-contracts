@@ -45,6 +45,8 @@ import {Memory} from "./Memory.sol";
  * * Encoding followed by decoding is guaranteed to work correctly
  * * External RLP data from untrusted sources may have non-canonical encodings
  * * Improperly wrapped single bytes (< 0x80) are still rejected as invalid
+ * * Buffers holding anything other than exactly one complete item are still rejected as invalid. In particular,
+ *   trailing bytes after that item are not ignored
  * ====
  */
 library RLP {
@@ -308,6 +310,9 @@ library RLP {
      * This permissive behavior is intentional for compatibility with various RLP encoders
      * in the ecosystem, but users should be aware that multiple RLP encodings may map
      * to the same decoded value (non-injective decoding).
+     *
+     * Permissiveness stops at the boundaries of the item: the decoded item must span the entire input. For example,
+     * `0x0102` is rejected rather than decoded as `1` followed by an ignored trailing byte.
      * ====
      */
     function readUint256(Memory.Slice item) internal pure returns (uint256) {
@@ -315,7 +320,7 @@ library RLP {
         require(length <= 33, RLPInvalidEncoding());
 
         (uint256 itemOffset, uint256 itemLength, ItemType itemType) = _decodeLength(item);
-        require(itemType == ItemType.Data, RLPInvalidEncoding());
+        require(itemType == ItemType.Data && length == itemOffset + itemLength, RLPInvalidEncoding());
 
         return itemLength == 0 ? 0 : uint256(item.load(itemOffset)) >> (256 - 8 * itemLength);
     }
@@ -334,10 +339,11 @@ library RLP {
 
     /// @dev Decodes an RLP encoded bytes. See {encode-bytes}
     function readBytes(Memory.Slice item) internal pure returns (bytes memory) {
-        (uint256 offset, uint256 length, ItemType itemType) = _decodeLength(item);
-        require(itemType == ItemType.Data, RLPInvalidEncoding());
+        uint256 itemLength = item.length();
 
-        // Length is checked by {slice}
+        (uint256 offset, uint256 length, ItemType itemType) = _decodeLength(item);
+        require(itemType == ItemType.Data && itemLength == offset + length, RLPInvalidEncoding());
+
         return item.slice(offset, length).toBytes();
     }
 
